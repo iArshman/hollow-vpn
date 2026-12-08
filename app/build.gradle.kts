@@ -102,6 +102,12 @@ android {
       }
     }
   }
+  packaging {
+    jniLibs {
+      // Compress native libs inside the APK (libgojni.so: 33 MB -> ~11 MB).
+      useLegacyPackaging = true
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
