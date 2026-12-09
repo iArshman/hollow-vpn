@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nothing_widget_bg">#FF0C0C0C</color>
+    <color name="nothing_widget_card">#FF171717</color>
+    <color name="nothing_widget_text">#FFEDEDED</color>
+    <color name="nothing_widget_muted">#FF8C8C8C</color>
+</resources>

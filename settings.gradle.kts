@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Hollow VPN"
+rootProject.name = "Nothing VPN"
 
 include(":app")

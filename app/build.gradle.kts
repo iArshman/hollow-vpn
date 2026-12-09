@@ -11,6 +11,11 @@ val isReleaseOrBundleTask = gradle.startParameter.taskNames.any {
   it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true)
 }
 
+val versionNameOverride: String? = providers.gradleProperty("appVersionName").orNull?.takeIf { it.isNotBlank() }
+val versionCodeOverride: Int? = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull()
+
+val isBundleTask = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
+
 val buildNumberFile = rootProject.file("build_number.properties")
 val currentBuildNumber = buildNumberFile.takeIf { it.isFile }
   ?.readText()
@@ -18,36 +23,39 @@ val currentBuildNumber = buildNumberFile.takeIf { it.isFile }
   ?.toIntOrNull()
   ?: 0
 val buildNumber = currentBuildNumber + if (isReleaseOrBundleTask) 1 else 0
-if (isReleaseOrBundleTask) {
+if (isReleaseOrBundleTask && versionCodeOverride == null) {
   buildNumberFile.writeText(buildNumber.toString())
 }
 
+val shippedAbis: List<String> = providers.gradleProperty("abiOnly").orNull
+  ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+  ?: listOf("armeabi-v7a", "arm64-v8a")
+val skippedAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64") - shippedAbis.toSet()
+
 android {
-  namespace = "com.hollow.vpn"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  namespace = "com.nothing.vpn"
+  compileSdk { version = release(37) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.hllow.vpn.snow"
+    applicationId = "com.nothingvpn.app"
     minSdk = 24
     targetSdk = 36
-    // Release artifacts are split like v2rayNG: 32-bit ARM, 64-bit ARM, and universal ARM.
-    // Debug builds keep all ABIs (including x86_64) and output standard app-debug.apk for preview.
-    if (isReleaseOrBundleTask) {
+    if (!isReleaseOrBundleTask) {
       ndk {
-        abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        abiFilters += listOf("arm64-v8a")
       }
     }
-    versionCode = buildNumber.coerceAtLeast(1)
-    versionName = "1.0.$buildNumber"
+    versionCode = versionCodeOverride ?: buildNumber.coerceAtLeast(1)
+    versionName = versionNameOverride ?: "1.0.$buildNumber"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   splits {
     abi {
-      isEnable = isReleaseOrBundleTask
+      isEnable = isReleaseOrBundleTask && !isBundleTask
       reset()
-      include("armeabi-v7a", "arm64-v8a")
+      include(*shippedAbis.toTypedArray())
       isUniversalApk = true
     }
   }
@@ -104,8 +112,22 @@ android {
   }
   packaging {
     jniLibs {
-      // Compress native libs inside the APK (libgojni.so: 33 MB -> ~11 MB).
+      if (isReleaseOrBundleTask) excludes += skippedAbis.map { "**/$it/**" }
       useLegacyPackaging = true
+    }
+    resources {
+      excludes += listOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "/META-INF/*.version",
+        "/META-INF/LICENSE*",
+        "/META-INF/NOTICE*",
+        "/META-INF/DEPENDENCIES",
+        "/DebugProbesKt.bin",
+        "/kotlin-tooling-metadata.json",
+        "/kotlin/**",
+        "**/*.kotlin_builtins",
+        "**/*.kotlin_module"
+      )
     }
   }
   dependenciesInfo {
@@ -127,7 +149,7 @@ if (!libV2rayFile.exists() || libV2rayFile.length() < 1024L) {
       instanceFollowRedirects = false
       connectTimeout = 15_000
       readTimeout = 60_000
-      setRequestProperty("User-Agent", "HollowVPN-Gradle/1.0")
+      setRequestProperty("User-Agent", "NothingVPN-Gradle/1.0")
     }
     val code = connection.responseCode
     if (code in 300..399 && hops < 6) {
@@ -159,17 +181,12 @@ dependencies {
   implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
-  implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
-  implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
-  implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.camera.core)
   implementation(libs.androidx.camera.camera2)
@@ -177,12 +194,9 @@ dependencies {
   implementation(libs.androidx.camera.view)
   implementation(libs.zxing.core)
   implementation(libs.kotlinx.coroutines.android)
-  implementation(libs.kotlinx.coroutines.core)
   implementation(libs.okhttp)
   testImplementation(libs.androidx.core)
   testImplementation(libs.junit)
-  testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
-  debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
 }
